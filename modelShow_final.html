@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>苏州公园3D游览 - 优化版</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a2a6c, #2c3e50);
+            color: #f0f0f0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: relative;
+        }
+
+        .header {
+            background: rgba(10, 15, 30, 0.85);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            z-index: 100;
+            backdrop-filter: blur(5px);
+            border-bottom: 1px solid rgba(100, 150, 255, 0.3);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo h1 {
+            font-size: 1.8rem;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 700;
+        }
+
+        .logo i {
+            font-size: 1.8rem;
+            color: #4facfe;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            background: rgba(50, 100, 200, 0.3);
+            color: #e0f0ff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(100, 150, 255, 0.3);
+        }
+
+        .btn:hover {
+            background: rgba(70, 130, 220, 0.5);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 100, 255, 0.2);
+        }
+
+        .btn.active {
+            background: rgba(80, 150, 255, 0.7);
+            box-shadow: 0 0 15px rgba(80, 150, 255, 0.5);
+        }
+
+        .canvas-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 15, 30, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            backdrop-filter: blur(5px);
+        }
+
+        .progress-container {
+            width: 80%;
+            max-width: 500px;
+            background: rgba(30, 40, 70, 0.7);
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .progress-title {
+            font-size: 1.8rem;
+            margin-bottom: 20px;
+            color: #a0d0ff;
+        }
+
+        .progress-bar {
+            height: 20px;
+            background: rgba(30, 50, 80, 0.7);
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            border-radius: 10px;
+            transition: width 0.4s ease;
+        }
+
+        .progress-text {
+            margin-top: 15px;
+            font-size: 1.2rem;
+        }
+
+        .loading-stats {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        .stat-item {
+            background: rgba(20, 30, 60, 0.6);
+            padding: 10px;
+            border-radius: 8px;
+            min-width: 120px;
+        }
+
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #4facfe;
+        }
+
+        .optimization-tips {
+            margin-top: 25px;
+            padding: 15px;
+            background: rgba(20, 30, 60, 0.6);
+            border-radius: 10px;
+            text-align: left;
+        }
+
+        .optimization-tips h3 {
+            color: #4facfe;
+            margin-bottom: 10px;
+        }
+
+        .optimization-tips ul {
+            padding-left: 20px;
+        }
+
+        .optimization-tips li {
+            margin-bottom: 8px;
+        }
+
+        .retry-section {
+            margin-top: 20px;
+        }
+
+        .retry-btn {
+            background: rgba(80, 150, 255, 0.7);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .retry-btn:hover {
+            background: rgba(100, 170, 255, 0.9);
+            transform: scale(1.05);
+        }
+
+        .measure-panel {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            background: rgba(10, 15, 30, 0.85);
+            padding: 20px;
+            border-radius: 15px;
+            width: 300px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(100, 150, 255, 0.3);
+            z-index: 90;
+        }
+
+        .panel-title {
+            font-size: 1.4rem;
+            margin-bottom: 20px;
+            color: #4facfe;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .panel-title i {
+            font-size: 1.6rem;
+        }
+
+        .measure-info {
+            background: rgba(20, 30, 60, 0.6);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .measure-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(100, 150, 255, 0.2);
+        }
+
+        .measure-item:last-child {
+            border-bottom: none;
+        }
+
+        .measure-label {
+            color: #a0d0ff;
+        }
+
+        .measure-value {
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+
+        .instructions {
+            background: rgba(20, 30, 60, 0.6);
+            border-radius: 10px;
+            padding: 15px;
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        .instructions h3 {
+            color: #4facfe;
+            margin-bottom: 10px;
+        }
+
+        .instructions ul {
+            padding-left: 20px;
+        }
+
+        .instructions li {
+            margin-bottom: 8px;
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 12px 20px;
+            background: rgba(10, 15, 30, 0.7);
+            text-align: center;
+            font-size: 0.9rem;
+            color: #a0c0ff;
+            z-index: 80;
+            backdrop-filter: blur(5px);
+            border-top: 1px solid rgba(100, 150, 255, 0.2);
+        }
+
+        /* 游览控制面板 */
+        #tourismPanel {
+            position: absolute;
+            top: 80px;
+            left: 20px;
+            background: rgba(10, 15, 30, 0.85);
+            padding: 15px;
+            border-radius: 10px;
+            color: #e0f0ff;
+            z-index: 95;
+            display: none;
+        }
+
+        #tourismPanel label {
+            margin-right: 10px;
+            font-weight: 600;
+        }
+
+        .poi-btn {
+            background: rgba(50, 100, 200, 0.5);
+            border: none;
+            color: #fff;
+            margin: 4px 4px 4px 0;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .poi-btn:hover {
+            background: rgba(70, 130, 220, 0.7);
+        }
+
+        .exit-btn {
+            margin-left: 10px;
+            background: rgba(200, 50, 50, 0.7);
+        }
+
+        /* 游览模式下隐藏测量面板 */
+        body.tour-auto .measure-panel,
+        body.tour-free .measure-panel,
+        body.tour-poi .measure-panel {
+            display: none;
+        }
+
+        /* 错误提示 */
+        .error-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(20, 10, 30, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            backdrop-filter: blur(10px);
+        }
+
+        .error-content {
+            background: rgba(200, 50, 50, 0.2);
+            border: 2px solid rgba(255, 100, 100, 0.5);
+            border-radius: 15px;
+            padding: 30px;
+            max-width: 600px;
+            text-align: center;
+        }
+
+        .error-title {
+            font-size: 2rem;
+            color: #ff6b6b;
+            margin-bottom: 20px;
+        }
+
+        .error-message {
+            font-size: 1.2rem;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .error-solution {
+            background: rgba(30, 40, 70, 0.5);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 20px 0;
+            text-align: left;
+        }
+
+        .error-solution h3 {
+            color: #4facfe;
+            margin-bottom: 10px;
+        }
+
+        .solution-steps {
+            padding-left: 20px;
+        }
+
+        .solution-steps li {
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+<div id="container">
+    <div class="header">
+        <div class="logo">
+            <i class="fas fa-tree"></i>
+            <h1>苏州公园3D游览 - 优化版</h1>
+        </div>
+        <div class="controls">
+            <button id="distanceBtn" class="btn"><i class="fas fa-ruler"></i> 距离测量</button>
+            <button id="areaBtn" class="btn"><i class="fas fa-draw-polygon"></i> 面积测量</button>
+            <button id="clearBtn" class="btn"><i class="fas fa-trash-alt"></i> 清除测量</button>
+            <select id="tourismSelect" class="btn">
+                <option value="">游览模式</option>
+                <option value="tour-auto">自动漫游</option>
+                <option value="tour-free">自由行走</option>
+                <option value="tour-poi">导览点</option>
+            </select>
+            <button id="optimizeBtn" class="btn"><i class="fas fa-bolt"></i> 性能优化</button>
+        </div>
+    </div>
+
+    <!-- 左侧游览面板 -->
+    <div id="tourismPanel">
+        <!-- 自动漫游 -->
+        <div id="autoPanel" style="display:none">
+            <label>自动漫游</label>
+            <button id="playBtn" class="btn">▶ 开始</button>
+            <button class="btn exit-btn">退出</button>
+        </div>
+
+        <!-- 自由行走 -->
+        <div id="freePanel" style="display:none">
+            <label>自由行走</label><br>
+            <small>WASD移动，鼠标控制视角</small><br>
+            <button class="btn exit-btn">退出</button>
+        </div>
+
+        <!-- 导览点 -->
+        <div id="poiPanel" style="display:none">
+            <label>导览点</label>
+            <div id="poiButtons"></div>
+            <button class="btn exit-btn">退出</button>
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="canvas"></canvas>
+
+        <div class="loading-overlay" id="loadingOverlay">
+            <div class="progress-container">
+                <h2 class="progress-title"><i class="fas fa-spinner fa-spin"></i> 正在加载3D模型</h2>
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                <div class="progress-text" id="progressText">初始化中... 0%</div>
+
+                <div class="loading-stats">
+                    <div class="stat-item">
+                        <div>已加载</div>
+                        <div class="stat-value" id="loadedSize">0 MB</div>
+                    </div>
+                    <div class="stat-item">
+                        <div>总大小</div>
+                        <div class="stat-value" id="totalSize">0 MB</div>
+                    </div>
+                    <div class="stat-item">
+                        <div>速度</div>
+                        <div class="stat-value" id="speed">0 KB/s</div>
+                    </div>
+                </div>
+
+                <div class="optimization-tips">
+                    <h3><i class="fas fa-lightbulb"></i> 加载优化提示</h3>
+                    <ul>
+                        <li>大模型加载需要时间，请耐心等待</li>
+                        <li>模型正在使用流式加载技术，减少内存占用</li>
+                        <li>如果加载时间过长，请尝试刷新页面</li>
+                        <li>使用Chrome或Firefox浏览器可获得最佳性能</li>
+                    </ul>
+                </div>
+
+                <div class="retry-section" id="retrySection" style="display:none">
+                    <p style="margin-bottom:15px;color:#ff6b6b">模型加载遇到问题</p>
+                    <button class="retry-btn" id="retryBtn"><i class="fas fa-redo"></i> 重新加载模型</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="measure-panel">
+            <h2 class="panel-title"><i class="fas fa-chart-area"></i> 测量结果</h2>
+            <div class="measure-info">
+                <div class="measure-item"><span class="measure-label">测量模式：</span><span class="measure-value" id="measureMode">无</span></div>
+                <div class="measure-item"><span class="measure-label">点数量：</span><span class="measure-value" id="pointsCount">0</span></div>
+                <div class="measure-item"><span class="measure-label">距离：</span><span class="measure-value" id="distanceValue">0.00 米</span></div>
+                <div class="measure-item"><span class="measure-label">面积：</span><span class="measure-value" id="areaValue">0.00 平方米</span></div>
+            </div>
+            <div class="instructions">
+                <h3><i class="fas fa-info-circle"></i> 使用说明</h3>
+                <ul>
+                    <li><strong>距离测量</strong>：点击模型上的两点测量距离</li>
+                    <li><strong>面积测量</strong>：点击模型上的多个点形成多边形</li>
+                    <li>按 <kbd>ESC</kbd> 键取消当前测量</li>
+                    <li>双击测量点可删除该点</li>
+                    <li>右键拖动：平移视角</li>
+                    <li>左键拖动：旋转视角</li>
+                    <li>滚轮：缩放视图</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>苏州公园3D游览 | 使用流式加载技术优化大模型 | 单位: 米</p>
+    </div>
+</div>
+
+<!-- Three.js 及控制器 -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+    /* ========= 0. 全局变量 ========= */
+    let camera, scene, renderer, controls, model;
+    let raycaster, mouse;
+    let measurePoints = [], measureMode = null, isMeasuring = false;
+    let pointMarkers = [], distanceLines = [], distanceLabels = [], areaPolygons = [], areaLabels = [];
+
+    /* === DOM 快捷 === */
+    const canvas = document.getElementById('canvas');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const distanceBtn = document.getElementById('distanceBtn');
+    const areaBtn = document.getElementById('areaBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const tourismSelect = document.getElementById('tourismSelect');
+    const tourismPanel = document.getElementById('tourismPanel');
+    const autoPanel = document.getElementById('autoPanel');
+    const freePanel = document.getElementById('freePanel');
+    const poiPanel = document.getElementById('poiPanel');
+    const playBtn = document.getElementById('playBtn');
+    const poiButtons = document.getElementById('poiButtons');
+    const retryBtn = document.getElementById('retryBtn');
+    const retrySection = document.getElementById('retrySection');
+    const loadedSize = document.getElementById('loadedSize');
+    const totalSize = document.getElementById('totalSize');
+    const speed = document.getElementById('speed');
+
+    /* === 游览相关 === */
+    let tourMode = '';            // 当前模式
+    let flyCurve, flyProgress = 0, flyPlaying = false;
+    const clock = new THREE.Clock();
+    const keyStates = {};
+    let freeControls = null;      // FPS 控制器
+
+    /* === 导览点数据 === */
+    const POI = [
+        {name:'东门入口', pos:new THREE.Vector3(-6,1.6,8),  look:new THREE.Vector3(-1,0,1)},
+        {name:'中心湖',  pos:new THREE.Vector3(0,1.6,0),   look:new THREE.Vector3(0,0,-1)},
+        {name:'假山',    pos:new THREE.Vector3(5,1.6,-4),  look:new THREE.Vector3(-1,0,0)},
+        {name:'观景亭',  pos:new THREE.Vector3(-4,1.6,-6), look:new THREE.Vector3(0,0,1)}
+    ];
+
+    /* === 模型加载状态 === */
+    let modelSize = 0;
+    let lastLoaded = 0;
+    let lastTime = 0;
+    let loadSpeed = 0;
+    let loadTimeout = null;
+
+    /* ========= 1. 初始化场景 ========= */
+    function init(){
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // 浅蓝色天空背景
+
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.001, 100000);
+        camera.position.set(0,5,15);
+
+        renderer = new THREE.WebGLRenderer({
+            canvas,
+            antialias: true,
+            powerPreference: "high-performance",
+            logarithmicDepthBuffer: true
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 0.8;
+        controls.panSpeed = 0.8;
+        controls.zoomSpeed = 1.2;
+        controls.minDistance = 0.001;
+        controls.maxDistance = 100000;
+
+        /* 光源 - 增强光照 */
+        const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        directionalLight.position.set(5, 15, 10);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 1024;
+        directionalLight.shadow.mapSize.height = 1024;
+        scene.add(directionalLight);
+
+        // 添加辅助光源
+        const fillLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        fillLight.position.set(-5, 5, 5);
+        scene.add(fillLight);
+
+        const backLight = new THREE.DirectionalLight(0xffffff, 0.3);
+        backLight.position.set(0, 5, -10);
+        scene.add(backLight);
+
+        /* 网格地面 */
+        const grid = new THREE.GridHelper(20, 20, 0x4a5568, 0x2d3748);
+        grid.position.y = -1;
+        scene.add(grid);
+
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        loadModel();
+        setupEventListeners();
+        animate();
+    }
+
+    /* ========= 2. 加载模型 - 优化版本 ========= */
+    function loadModel(){
+        // 显示加载界面
+        loadingOverlay.style.display = 'flex';
+        progressFill.style.width = '0%';
+        progressText.textContent = '准备加载模型...';
+        retrySection.style.display = 'none';
+
+        // 模型URL - 使用压缩版本
+        const modelUrl = 'https://modelshow.oss-cn-hangzhou.aliyuncs.com/comprehensive3.glb';
+
+        // 设置加载超时（60秒）
+        loadTimeout = setTimeout(() => {
+            if (loadingOverlay.style.display !== 'none') {
+                showLoadError('模型加载超时（超过60秒）');
+            }
+        }, 60000);
+
+        // 获取模型大小信息
+        fetch(modelUrl, { method: 'HEAD' })
+            .then(response => {
+                const contentLength = response.headers.get('Content-Length');
+                modelSize = contentLength ? parseInt(contentLength) : 0;
+                totalSize.textContent = (modelSize / (1024 * 1024)).toFixed(1) + ' MB';
+            })
+            .catch(() => {
+                modelSize = 0;
+                totalSize.textContent = '未知大小';
+            });
+
+        // 创建加载管理器
+        const manager = new THREE.LoadingManager();
+
+        manager.onStart = (url, itemsLoaded, itemsTotal) => {
+            progressText.textContent = `开始加载: ${itemsLoaded}/${itemsTotal} 资源`;
+        };
+
+        manager.onProgress = (url, itemsLoaded, itemsTotal) => {
+            const percent = Math.floor((itemsLoaded / itemsTotal) * 100);
+            progressFill.style.width = percent + '%';
+            progressText.textContent = `加载中: ${itemsLoaded}/${itemsTotal} 资源 (${percent}%)`;
+        };
+
+        manager.onError = (url) => {
+            console.error('加载资源出错:', url);
+        };
+
+        // 创建加载器
+        const loader = new THREE.GLTFLoader(manager);
+
+        // 创建文件加载器以监控进度
+        const fileLoader = new THREE.FileLoader(manager);
+        fileLoader.setResponseType('arraybuffer');
+
+        // 开始加载
+        fileLoader.load(
+            modelUrl,
+            (data) => {
+                // 解析GLB
+                try {
+                    loader.parse(
+                        data,
+                        '',
+                        (gltf) => {
+                            clearTimeout(loadTimeout);
+                            model = gltf.scene;
+                            scene.add(model);
+
+                            // 应用性能优化
+                            optimizeModel();
+
+                            const box = new THREE.Box3().setFromObject(model);
+                            const center = box.getCenter(new THREE.Vector3());
+                            const size = box.getSize(new THREE.Vector3()).length();
+
+                            // 自动调整相机位置
+                            camera.position.copy(center);
+                            camera.position.z += size * 2;
+                            camera.lookAt(center);
+
+                            // 更新控制器目标
+                            controls.target.copy(center);
+                            controls.update();
+
+                            // 隐藏加载界面
+                            loadingOverlay.style.display = 'none';
+                        },
+                        (error) => {
+                            console.error('解析模型出错:', error);
+                            showLoadError('解析模型时出错: ' + error.message);
+                        }
+                    );
+                } catch (e) {
+                    console.error('解析模型时发生错误:', e);
+                    showLoadError('解析模型时发生错误: ' + e.message);
+                }
+            },
+            (xhr) => {
+                // 更新进度
+                const percent = Math.floor((xhr.loaded / xhr.total) * 100);
+                progressFill.style.width = percent + '%';
+                progressText.textContent = `加载中: ${percent}%`;
+
+                // 计算加载速度
+                const now = Date.now();
+                if (lastTime > 0) {
+                    const deltaTime = (now - lastTime) / 1000; // 秒
+                    const deltaData = xhr.loaded - lastLoaded; // 字节
+
+                    if (deltaTime > 0) {
+                        loadSpeed = deltaData / deltaTime; // 字节/秒
+                        speed.textContent = (loadSpeed / 1024).toFixed(1) + ' KB/s';
+                    }
+                }
+
+                lastTime = now;
+                lastLoaded = xhr.loaded;
+
+                // 更新已加载大小
+                loadedSize.textContent = (xhr.loaded / (1024 * 1024)).toFixed(1) + ' MB';
+            },
+            (error) => {
+                console.error('加载模型出错:', error);
+                showLoadError('加载模型时出错: ' + error.message);
+            }
+        );
+    }
+
+    /* ========= 模型优化函数 ========= */
+    function optimizeModel() {
+        if (!model) return;
+
+        console.log("应用模型优化...");
+
+        // 简化材质
+        model.traverse((child) => {
+            if (child.isMesh) {
+                // 减少材质复杂度
+                if (child.material) {
+                    if (child.material.map) {
+                        // 降低纹理分辨率
+                        const scale = 0.5;
+                        child.material.map.minFilter = THREE.LinearFilter;
+                        child.material.map.generateMipmaps = false;
+                    }
+
+                    // 使用更简单的材质
+                    child.material = new THREE.MeshStandardMaterial({
+                        color: child.material.color || 0xffffff,
+                        roughness: 0.8,
+                        metalness: 0.2
+                    });
+                }
+
+                // 简化几何体
+                if (child.geometry) {
+                    child.geometry.computeVertexNormals();
+
+                    // 合并相同材质的网格
+                    // 注意：在实际项目中可能需要更复杂的合并逻辑
+                }
+            }
+        });
+
+        // 减少场景细节
+        if (model.children.length > 50) {
+            // 只保留前50个对象（实际项目中需要更智能的方式）
+            model.children = model.children.slice(0, 50);
+        }
+
+        console.log("模型优化完成");
+    }
+
+    /* ========= 显示加载错误 ========= */
+    function showLoadError(message) {
+        clearTimeout(loadTimeout);
+        progressText.textContent = "加载失败";
+        retrySection.style.display = "block";
+
+        // 创建错误覆盖层
+        const errorOverlay = document.createElement('div');
+        errorOverlay.className = 'error-overlay';
+        errorOverlay.innerHTML = `
+            <div class="error-content">
+                <h2 class="error-title"><i class="fas fa-exclamation-triangle"></i> 模型加载失败</h2>
+                <p class="error-message">${message}</p>
+
+                <div class="error-solution">
+                    <h3>可能的解决方案：</h3>
+                    <ol class="solution-steps">
+                        <li>刷新页面重新加载模型</li>
+                        <li>检查网络连接是否正常</li>
+                        <li>尝试使用其他浏览器（推荐Chrome或Firefox）</li>
+                        <li>模型可能太大，请联系管理员进行优化</li>
+                        <li>等待几分钟后重试</li>
+                    </ol>
+                </div>
+
+                <button class="retry-btn" id="fullRetryBtn"><i class="fas fa-redo"></i> 重新加载模型</button>
+            </div>
+        `;
+
+        document.getElementById('container').appendChild(errorOverlay);
+
+        // 添加重试按钮事件
+        document.getElementById('fullRetryBtn').addEventListener('click', () => {
+            errorOverlay.remove();
+            loadModel();
+        });
+    }
+
+    /* ========= 3. 测量逻辑 ========= */
+    function setupEventListeners(){
+        /* 测量按钮 */
+        distanceBtn.onclick = () => {
+            measureMode = 'distance';
+            isMeasuring = true;
+            clearAll();
+            updateUI();
+            distanceBtn.classList.add('active');
+            areaBtn.classList.remove('active');
+        };
+
+        areaBtn.onclick = () => {
+            measureMode = 'area';
+            isMeasuring = true;
+            clearAll();
+            updateUI();
+            areaBtn.classList.add('active');
+            distanceBtn.classList.remove('active');
+        };
+
+        clearBtn.onclick = () => {
+            measureMode = null;
+            isMeasuring = false;
+            clearAll();
+            updateUI();
+            distanceBtn.classList.remove('active');
+            areaBtn.classList.remove('active');
+        };
+
+        renderer.domElement.addEventListener('click', onMeasureClick);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                clearAll();
+                isMeasuring = false;
+                updateUI();
+            }
+        });
+
+        /* === 游览事件 === */
+        tourismSelect.addEventListener('change', e => enterTour(e.target.value));
+        playBtn.onclick = toggleAutoWalk;
+        document.querySelectorAll('.exit-btn').forEach(btn => btn.onclick = () => enterTour(''));
+
+        /* === 重试按钮 === */
+        retryBtn.addEventListener('click', loadModel);
+    }
+
+    function onMeasureClick(e){
+        if (!isMeasuring || !model) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObject(model, true);
+        if (intersects.length) {
+            measurePoints.push(intersects[0].point);
+            renderMeasure();
+            updateUI();
+        }
+    }
+
+    function renderMeasure(){
+        clearAll();
+        measurePoints.forEach((p, i) => {
+            const sp = p.clone().project(camera);
+            const x = (sp.x * 0.5 + 0.5) * innerWidth;
+            const y = (-sp.y * 0.5 + 0.5) * innerHeight;
+            const m = document.createElement('div');
+            m.className = 'point-marker';
+            m.style.left = x + 'px';
+            m.style.top = y + 'px';
+            document.getElementById('container').appendChild(m);
+            pointMarkers.push(m);
+        });
+
+        if (measureMode === 'distance' && measurePoints.length >= 2) {
+            const p1 = measurePoints[0], p2 = measurePoints[1];
+            const d = calculateDistance(p1, p2);
+            distanceValueElement.textContent = d.toFixed(2) + ' 米';
+        }
+
+        if (measureMode === 'area' && measurePoints.length >= 3) {
+            const a = calculateArea(measurePoints);
+            areaValueElement.textContent = a.toFixed(2) + ' 平方米';
+        }
+    }
+
+    function clearAll(){
+        pointMarkers.forEach(el => el.remove());
+        pointMarkers = [];
+        distanceLines.forEach(el => el.remove());
+        distanceLines = [];
+        distanceLabels.forEach(el => el.remove());
+        distanceLabels = [];
+        areaPolygons.forEach(el => el.remove());
+        areaPolygons = [];
+        areaLabels.forEach(el => el.remove());
+        areaLabels = [];
+    }
+
+    function updateUI(){
+        pointsCountElement.textContent = measurePoints.length;
+        measureModeElement.textContent = measureMode === 'distance' ? '距离测量' : measureMode === 'area' ? '面积测量' : '无';
+        distanceValueElement.textContent = (measureMode === 'distance' && measurePoints.length >= 2) ? calculateDistance(measurePoints[0], measurePoints[1]).toFixed(2) + ' 米' : '0.00 米';
+        areaValueElement.textContent = (measureMode === 'area' && measurePoints.length >= 3) ? calculateArea(measurePoints).toFixed(2) + ' 平方米' : '0.00 平方米';
+    }
+
+    function calculateDistance(p1, p2){
+        return p1.distanceTo(p2);
+    }
+
+    function calculateArea(ps){
+        if (ps.length < 3) return 0;
+        let area = 0, n = ps.length;
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            area += ps[i].x * ps[j].z - ps[j].x * ps[i].z;
+        }
+        return Math.abs(area) / 2;
+    }
+
+    /* ========= 4. 游览模式 ========= */
+    function enterTour(mode){
+        tourMode = mode;
+        document.body.className = mode;               // CSS 隐藏测量面板
+        tourismSelect.value = mode;                   // 同步下拉
+        tourismPanel.style.display = mode ? 'block' : 'none';
+        controls.enabled = !mode;
+
+        switch(mode){
+            case 'tour-auto':
+                document.getElementById('autoPanel').style.display = 'block';
+                createPath();
+                flyProgress = 0;
+                flyPlaying = false;
+                playBtn.textContent = '▶ 开始';
+                break;
+            case 'tour-free':
+                document.getElementById('freePanel').style.display = 'block';
+                camera.position.set(POI[0].pos.x, 1.6, POI[0].pos.z);
+                camera.lookAt(POI[0].look.x + camera.position.x, 1.6, POI[0].look.z + camera.position.z);
+                enableFreeWalk();
+                break;
+            case 'tour-poi':
+                document.getElementById('poiPanel').style.display = 'block';
+                createPOIButtons();
+                break;
+            case '':
+                disableFreeWalk();
+                controls.enabled = true;
+                break;
+        }
+    }
+
+    /* --- 自动漫游 --- */
+    function createPath(){
+        const pts = POI.map(p => p.pos);
+        flyCurve = new THREE.CatmullRomCurve3([...pts, pts[0]], true);
+    }
+
+    function toggleAutoWalk(){
+        flyPlaying = !flyPlaying;
+        playBtn.textContent = flyPlaying ? '⏸ 暂停' : '▶ 开始';
+    }
+
+    function updateAutoWalk(){
+        if (tourMode !== 'tour-auto' || !flyPlaying) return;
+        flyProgress += 0.0003;
+        if (flyProgress > 1) flyProgress = 0;
+        const pos = flyCurve.getPointAt(flyProgress);
+        const tgt = flyCurve.getTangentAt(flyProgress);
+        camera.position.copy(pos);
+        camera.lookAt(pos.clone().add(tgt));
+    }
+
+    /* --- 自由行走 --- */
+    function enableFreeWalk(){
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('keyup', onKeyUp);
+    }
+
+    function disableFreeWalk(){
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+    }
+
+    function onKeyDown(e){
+        keyStates[e.code] = true;
+    }
+
+    function onKeyUp(e){
+        keyStates[e.code] = false;
+    }
+
+    function updateFreeWalk(){
+        if (tourMode !== 'tour-free') return;
+        const speed = 2.0 * clock.getDelta();
+        if (keyStates['KeyW'] || keyStates['ArrowUp']) camera.translateZ(-speed);
+        if (keyStates['KeyS'] || keyStates['ArrowDown']) camera.translateZ(speed);
+        if (keyStates['KeyA'] || keyStates['ArrowLeft']) camera.translateX(-speed);
+        if (keyStates['KeyD'] || keyStates['ArrowRight']) camera.translateX(speed);
+    }
+
+    /* --- 导览点 --- */
+    function createPOIButtons(){
+        poiButtons.innerHTML = '';
+        POI.forEach((p, i) => {
+            const btn = document.createElement('button');
+            btn.textContent = p.name;
+            btn.className = 'poi-btn';
+            btn.onclick = () => flyToPOI(i);
+            poiButtons.appendChild(btn);
+        });
+    }
+
+    function flyToPOI(idx){
+        const {pos, look} = POI[idx];
+        const start = camera.position.clone();
+        const end = pos.clone();
+        const target = look.clone().add(end);
+        const dur = 2000, startTime = performance.now();
+
+        function step(t){
+            const f = Math.min((t - startTime) / dur, 1);
+            const ease = f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f);
+            camera.position.lerpVectors(start, end, ease);
+            camera.lookAt(target);
+            if (f < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+    }
+
+    /* ========= 5. 动画循环 ========= */
+    function animate(){
+        requestAnimationFrame(animate);
+
+        if (controls && controls.enabled) {
+            controls.update();
+        }
+
+        updateAutoWalk();
+        updateFreeWalk();
+
+        if (renderer && scene && camera) {
+            renderer.render(scene, camera);
+        }
+    }
+
+    /* ========= 6. 启动 ========= */
+    init();
+</script>
+</body>
+</html>

@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 模型展示 - 完美缩放版</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            color: #e0e0e0;
+            touch-action: none;
+        }
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(30, 30, 40, 0.85);
+            padding: 30px 40px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);
+            z-index: 100;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(100, 100, 200, 0.3);
+        }
+        #progress {
+            width: 300px;
+            height: 10px;
+            background: #333;
+            margin: 20px auto;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        #progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            transition: width 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);
+        }
+        #controls-info {
+            position: absolute;
+            bottom: 25px;
+            left: 25px;
+            background: rgba(20, 20, 30, 0.85);
+            color: #d0d0ff;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            z-index: 100;
+            max-width: 250px;
+            line-height: 1.6;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(80, 100, 180, 0.3);
+            backdrop-filter: blur(5px);
+        }
+        h1 {
+            color: #7bc8f6;
+            font-size: 24px;
+            margin-bottom: 5px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        .hotkey {
+            display: inline-block;
+            background: rgba(60, 80, 140, 0.4);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin: 0 3px;
+        }
+        #error-panel {
+            display: none;
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(200, 50, 50, 0.9);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            z-index: 200;
+            text-align: center;
+        }
+        #reset-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        #reset-btn:hover {
+            background: #45a049;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+<div id="container">
+    <div id="loading">
+        <h1>3D 模型加载中</h1>
+        <p>正在从云端获取模型数据...</p>
+        <div id="progress">
+            <div id="progress-bar"></div>
+        </div>
+        <p id="progress-text">0%</p>
+    </div>
+    <div id="controls-info">
+        <strong>操作指南:</strong><br>
+        • <span class="hotkey">左键</span> 拖拽 = 旋转视角<br>
+        • <span class="hotkey">右键</span> 拖拽 = 平移视角<br>
+        • <span class="hotkey">滚轮</span> = 自由缩放<br>
+        • <span class="hotkey">双击</span> = 重置视角<br>
+        • <span class="hotkey">Shift</span> + 拖拽 = 快速平移<br>
+        • <span class="hotkey">H</span> = 显示/隐藏帮助
+    </div>
+    <div id="error-panel">
+        <h3>模型加载失败</h3>
+        <p id="error-message"></p>
+        <button id="reset-btn">重新加载</button>
+    </div>
+</div>
+<!-- Three.js 核心库 -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/GLTFLoader.js"></script>
+<!-- 优化后的轨道控制器 -->
+<script>
+    // 状态常量（提前定义）
+    const STATE = {
+        NONE: -1,
+        ROTATE: 0,
+        PAN: 1
+    };
+
+    // 自定义优化的轨道控制器（完整实现）
+    class SmoothOrbitControls extends THREE.EventDispatcher {
+        constructor(object, domElement) {
+            super();
+            this.object = object;
+            this.domElement = domElement || document.body;
+            this.domElement.style.touchAction = 'none'; // 禁用触摸动作
+
+            // 核心配置
+            this.target = new THREE.Vector3();
+            this.enabled = true;
+            this.enableZoom = true;
+            this.enableRotate = true;
+            this.enablePan = true;
+            this.zoomSpeed = 1.2;
+            this.rotateSpeed = 0.8;
+            this.panSpeed = 0.8;
+            this.enableDamping = true;
+            this.dampingFactor = 0.05;
+            this.screenSpacePanning = true;
+            this.minDistance = 0.001;
+            this.maxDistance = Number.MAX_VALUE;
+
+            // 内部状态变量
+            this.zoomChanged = false;
+            this.pointerSpeed = 1.0;
+            this.isShiftDown = false;
+            this.rotateStart = new THREE.Vector2();
+            this.rotateEnd = new THREE.Vector2();
+            this.rotateDelta = new THREE.Vector2();
+            this.panStart = new THREE.Vector2();
+            this.panEnd = new THREE.Vector2();
+            this.panDelta = new THREE.Vector2();
+            this.dollyStart = new THREE.Vector2();
+            this.dollyEnd = new THREE.Vector2();
+            this.dollyDelta = new THREE.Vector2();
+            this.state = STATE.NONE;
+
+            // 绑定事件处理方法
+            this.onMouseDown = this.onMouseDown.bind(this);
+            this.onMouseMove = this.onMouseMove.bind(this);
+            this.onMouseUp = this.onMouseUp.bind(this);
+            this.onMouseWheel = this.onMouseWheel.bind(this);
+            this.onTouchStart = this.onTouchStart.bind(this);
+            this.onTouchMove = this.onTouchMove.bind(this);
+            this.onTouchEnd = this.onTouchEnd.bind(this);
+            this.onContextMenu = this.onContextMenu.bind(this);
+            this.onKeyDown = this.onKeyDown.bind(this);
+            this.onKeyUp = this.onKeyUp.bind(this);
+
+            // 添加事件监听
+            this.domElement.addEventListener('contextmenu', this.onContextMenu, false);
+            this.domElement.addEventListener('mousedown', this.onMouseDown, false);
+            this.domElement.addEventListener('wheel', this.onMouseWheel, false);
+            this.domElement.addEventListener('touchstart', this.onTouchStart, false);
+            this.domElement.addEventListener('touchend', this.onTouchEnd, false);
+            this.domElement.addEventListener('touchmove', this.onTouchMove, false);
+            window.addEventListener('keydown', this.onKeyDown, false);
+            window.addEventListener('keyup', this.onKeyUp, false);
+        }
+
+        // 鼠标按下事件
+        onMouseDown(event) {
+            if (!this.enabled) return;
+
+            event.preventDefault();
+            if (event.button === 0) { // 左键旋转
+                if (this.enableRotate) {
+                    this.state = STATE.ROTATE;
+                    this.rotateStart.set(event.clientX, event.clientY);
+                }
+            } else if (event.button === 2) { // 右键平移
+                if (this.enablePan) {
+                    this.state = STATE.PAN;
+                    this.panStart.set(event.clientX, event.clientY);
+                }
+            }
+            this.domElement.addEventListener('mousemove', this.onMouseMove, false);
+            this.domElement.addEventListener('mouseup', this.onMouseUp, false);
+        }
+
+        // 鼠标移动事件
+        onMouseMove(event) {
+            if (!this.enabled) return;
+            event.preventDefault();
+
+            if (this.state === STATE.ROTATE && this.enableRotate) {
+                this.rotateEnd.set(event.clientX, event.clientY);
+                this.rotateDelta.subVectors(this.rotateEnd, this.rotateStart).multiplyScalar(this.rotateSpeed);
+                this.rotateCamera();
+                this.rotateStart.copy(this.rotateEnd);
+            } else if (this.state === STATE.PAN && this.enablePan) {
+                this.panEnd.set(event.clientX, event.clientY);
+                this.panDelta.subVectors(this.panEnd, this.panStart).multiplyScalar(this.panSpeed * (this.isShiftDown ? 2 : 1));
+                this.panCamera();
+                this.panStart.copy(this.panEnd);
+            }
+        }
+
+        // 鼠标释放事件
+        onMouseUp() {
+            this.state = STATE.NONE;
+            this.domElement.removeEventListener('mousemove', this.onMouseMove, false);
+            this.domElement.removeEventListener('mouseup', this.onMouseUp, false);
+        }
+
+        // 鼠标滚轮事件（缩放）
+        onMouseWheel(event) {
+            if (!this.enabled || !this.enableZoom) return;
+            event.preventDefault();
+            this.dollyDelta.y = event.deltaY < 0 ? 1 : -1;
+            this.zoomChanged = true;
+        }
+
+        // 触摸开始事件
+        onTouchStart(event) {
+            if (!this.enabled) return;
+            switch (event.touches.length) {
+                case 1: // 旋转
+                    this.state = STATE.ROTATE;
+                    this.rotateStart.set(event.touches[0].clientX, event.touches[0].clientY);
+                    break;
+                case 2: // 缩放（简化实现）
+                    const dx = event.touches[0].clientX - event.touches[1].clientX;
+                    const dy = event.touches[0].clientY - event.touches[1].clientY;
+                    this.dollyStart.set(0, Math.sqrt(dx * dx + dy * dy));
+                    break;
+            }
+        }
+
+        // 触摸移动事件
+        onTouchMove(event) {
+            if (!this.enabled) return;
+            event.preventDefault();
+            if (event.touches.length === 1 && this.state === STATE.ROTATE && this.enableRotate) {
+                this.rotateEnd.set(event.touches[0].clientX, event.touches[0].clientY);
+                this.rotateDelta.subVectors(this.rotateEnd, this.rotateStart).multiplyScalar(this.rotateSpeed * 0.5);
+                this.rotateCamera();
+                this.rotateStart.copy(this.rotateEnd);
+            }
+        }
+
+        // 触摸结束事件
+        onTouchEnd() {
+            this.state = STATE.NONE;
+        }
+
+        // 右键菜单禁用
+        onContextMenu(event) {
+            event.preventDefault();
+        }
+
+        // 键盘按下事件
+        onKeyDown(event) {
+            if (event.key === 'Shift') this.isShiftDown = true;
+        }
+
+        // 键盘释放事件
+        onKeyUp(event) {
+            if (event.key === 'Shift') this.isShiftDown = false;
+        }
+
+        // 旋转相机实现
+        rotateCamera() {
+            const offset = new THREE.Vector3().copy(this.object.position).sub(this.target);
+            const theta = Math.atan2(offset.x, offset.z);
+            const phi = Math.atan2(Math.sqrt(offset.x * offset.x + offset.z * offset.z), offset.y);
+
+            theta -= this.rotateDelta.x * 0.01;
+            phi -= this.rotateDelta.y * 0.01;
+            phi = Math.max(0.1, Math.min(Math.PI - 0.1, phi));
+
+            const radius = offset.length();
+            offset.x = radius * Math.sin(phi) * Math.sin(theta);
+            offset.y = radius * Math.cos(phi);
+            offset.z = radius * Math.sin(phi) * Math.cos(theta);
+
+            this.object.position.copy(this.target).add(offset);
+            this.object.lookAt(this.target);
+        }
+
+        // 平移相机实现
+        panCamera() {
+            const vRight = new THREE.Vector3().crossVectors(this.object.up, this.object.getWorldDirection(new THREE.Vector3())).normalize();
+            const vUp = new THREE.Vector3().copy(this.object.up).normalize();
+            const distance = this.object.position.distanceTo(this.target);
+
+            vRight.multiplyScalar(-this.panDelta.x * distance * 0.001);
+            vUp.multiplyScalar(this.panDelta.y * distance * 0.001);
+
+            this.object.position.add(vRight).add(vUp);
+            this.target.add(vRight).add(vUp);
+        }
+
+        // 缩放相机实现
+        dollyCamera() {
+            const dollyScale = Math.pow(0.95, this.dollyDelta.y * this.zoomSpeed);
+            this.object.position.sub(this.target).multiplyScalar(dollyScale).add(this.target);
+        }
+
+        // 更新控制器状态
+        update() {
+            if (this.enableDamping) {
+                this.rotateDelta.multiplyScalar(1 - this.dampingFactor);
+                this.panDelta.multiplyScalar(1 - this.dampingFactor);
+            } else {
+                this.rotateDelta.set(0, 0);
+                this.panDelta.set(0, 0);
+            }
+
+            if (this.zoomChanged && this.enableZoom) {
+                this.dollyCamera();
+                this.zoomChanged = false;
+                this.dollyDelta.set(0, 0);
+            }
+
+            this.object.lookAt(this.target);
+        }
+
+        // 清理资源
+        dispose() {
+            this.domElement.removeEventListener('contextmenu', this.onContextMenu, false);
+            this.domElement.removeEventListener('mousedown', this.onMouseDown, false);
+            this.domElement.removeEventListener('wheel', this.onMouseWheel, false);
+            this.domElement.removeEventListener('touchstart', this.onTouchStart, false);
+            this.domElement.removeEventListener('touchend', this.onTouchEnd, false);
+            this.domElement.removeEventListener('touchmove', this.onTouchMove, false);
+            window.removeEventListener('keydown', this.onKeyDown, false);
+            window.removeEventListener('keyup', this.onKeyUp, false);
+        }
+    }
+</script>
+<!-- GSAP 动画库 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.10.4/gsap.min.js"></script>
+<script>
+    // 初始化场景
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a1a);
+
+    // 初始化相机
+    const camera = new THREE.PerspectiveCamera(
+        60,
+        window.innerWidth / window.innerHeight,
+        0.001,
+        100000
+    );
+    camera.position.set(0, 2, 10);
+
+    // 初始化渲染器
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        logarithmicDepthBuffer: true
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.shadowMap.enabled = true;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    document.getElementById('container').appendChild(renderer.domElement);
+
+    // 添加光源系统
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(5, 10, 7);
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.width = 1024;
+    directionalLight.shadow.mapSize.height = 1024;
+    scene.add(directionalLight);
+    const hemisphereLight = new THREE.HemisphereLight(0x5577dd, 0xdd7755, 0.3);
+    scene.add(hemisphereLight);
+
+    // 添加地面网格
+    const gridSize = 20;
+    const gridDivisions = 20;
+    const gridHelper = new THREE.GridHelper(gridSize, gridDivisions, 0x444466, 0x222244);
+    gridHelper.position.y = -1;
+    scene.add(gridHelper);
+
+    // 添加坐标轴
+    const axesHelper = new THREE.AxesHelper(5);
+    scene.add(axesHelper);
+
+    // 初始化控制器（提前初始化，解决引用错误）
+    const controls = new SmoothOrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.rotateSpeed = 0.8;
+    controls.panSpeed = 0.8;
+    controls.zoomSpeed = 1.5;
+
+    // 模型加载设置
+    const modelUrl = "https://modelshow.oss-cn-hangzhou.aliyuncs.com/test.glb";
+    let model = null;
+    let modelCenter = new THREE.Vector3();
+    let modelSize = 1;
+
+    // 加载管理器
+    const loadingManager = new THREE.LoadingManager();
+    loadingManager.onStart = () => {
+        document.getElementById('loading').style.display = 'block';
+    };
+    loadingManager.onProgress = (url, loaded, total) => {
+        const progress = Math.round((loaded / total) * 100);
+        document.getElementById('progress-bar').style.width = `${progress}%`;
+        document.getElementById('progress-text').textContent = `${progress}%`;
+    };
+    loadingManager.onLoad = () => {
+        document.getElementById('loading').style.display = 'none';
+    };
+    loadingManager.onError = (url) => {
+        showError(`加载资源失败: ${url}`);
+    };
+
+    // 加载模型
+    const loader = new THREE.GLTFLoader(loadingManager);
+    loader.load(modelUrl, (gltf) => {
+        model = gltf.scene;
+        scene.add(model);
+
+        // 计算模型尺寸和位置
+        const bbox = new THREE.Box3().setFromObject(model);
+        modelCenter = bbox.getCenter(new THREE.Vector3());
+        modelSize = bbox.getSize(new THREE.Vector3()).length();
+
+        // 自动调整相机位置
+        const initialDistance = modelSize * 2;
+        camera.position.copy(modelCenter);
+        camera.position.z += initialDistance;
+        camera.lookAt(modelCenter);
+
+        // 更新控制器目标（此时controls已初始化）
+        controls.target.copy(modelCenter);
+        controls.update();
+
+        // 添加辅助标记
+        const boxHelper = new THREE.BoxHelper(model, 0x00ff00);
+        scene.add(boxHelper);
+        const centerPoint = new THREE.Mesh(
+            new THREE.SphereGeometry(0.1, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0xff0000 })
+        );
+        centerPoint.position.copy(modelCenter);
+        scene.add(centerPoint);
+    }, undefined, (error) => {
+        showError(`模型加载失败: ${error.message}`);
+    });
+
+    // 双击重置视图
+    renderer.domElement.addEventListener('dblclick', () => {
+        if (!model) return;
+        const targetPos = new THREE.Vector3(
+            modelCenter.x,
+            modelCenter.y,
+            modelCenter.z + modelSize * 2
+        );
+        gsap.to(camera.position, {
+            x: targetPos.x,
+            y: targetPos.y,
+            z: targetPos.z,
+            duration: 1.2,
+            ease: "power2.out",
+            onUpdate: () => {
+                camera.lookAt(modelCenter);
+                controls.target.copy(modelCenter);
+            }
+        });
+    });
+
+    // 错误显示函数
+    function showError(message) {
+        document.getElementById('error-message').textContent = message;
+        document.getElementById('error-panel').style.display = 'block';
+        document.getElementById('loading').style.display = 'none';
+    }
+
+    // 重新加载按钮
+    document.getElementById('reset-btn').addEventListener('click', () => {
+        location.reload();
+    });
+
+    // 动画循环
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+    animate();
+
+    // 窗口大小调整
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 帮助显示切换
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H') {
+            const info = document.getElementById('controls-info');
+            info.style.display = info.style.display === 'none' ? 'block' : 'none';
+        }
+    });
+
+    // 防止页面滚动
+    window.addEventListener('wheel', (e) => {
+        if (e.target === renderer.domElement) {
+            e.preventDefault();
+        }
+    }, { passive: false });
+
+    // 触摸设备处理
+    if ('ontouchstart' in window) {
+        renderer.domElement.addEventListener('touchmove', (e) => {
+            if (e.target === renderer.domElement) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 模型展示 - 优化版</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            touch-action: none; /* 改善移动端触摸体验 */
+        }
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #333;
+            font-size: 18px;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        #progress {
+            width: 300px;
+            height: 8px;
+            background: #ddd;
+            margin: 15px auto;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        #progress-bar {
+            height: 100%;
+            width: 0%;
+            background: #4CAF50;
+            transition: width 0.3s;
+        }
+        #controls-info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+<div id="container">
+    <div id="loading">
+        <h3>正在加载模型...</h3>
+        <div id="progress">
+            <div id="progress-bar"></div>
+        </div>
+        <p id="progress-text">0%</p>
+    </div>
+    <div id="controls-info">
+        操作指南: <br>
+        • 左键拖拽 = 旋转视角 <br>
+        • 右键拖拽 = 平移视角 <br>
+        • 滚轮 = 缩放 <br>
+        • 双击 = 重置视角
+    </div>
+</div>
+
+<!-- 使用 CDN 引入 Three.js -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+    // 初始化场景
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf0f0f0);
+
+    // 初始化相机（扩大远近平面范围）
+    const camera = new THREE.PerspectiveCamera(
+        75,
+        window.innerWidth / window.innerHeight,
+        0.01,  // 更小的近平面（允许更近距离观察）
+        1000   // 更大的远平面（允许更远距离观察）
+    );
+
+    // 初始化渲染器
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance"
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 限制高DPI设备上的像素比
+    document.getElementById('container').appendChild(renderer.domElement);
+
+    // 添加光源（更自然的环境光）
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(5, 10, 7);
+    directionalLight.castShadow = true;
+    scene.add(directionalLight);
+
+    // 添加地面网格（提供空间参考）
+    const gridHelper = new THREE.GridHelper(10, 10, 0x888888, 0x444444);
+    gridHelper.position.y = -1;
+    scene.add(gridHelper);
+
+    // 模型加载设置
+    const modelUrl = "https://modelshow.oss-cn-hangzhou.aliyuncs.com/test.glb";
+    let model = null;
+
+    // 添加加载管理器显示进度
+    const loadingManager = new THREE.LoadingManager();
+    loadingManager.onProgress = (url, loaded, total) => {
+        const progress = Math.round((loaded / total) * 100);
+        document.getElementById('progress-bar').style.width = `${progress}%`;
+        document.getElementById('progress-text').textContent = `${progress}%`;
+    };
+
+    loadingManager.onLoad = () => {
+        document.getElementById('loading').style.display = 'none';
+    };
+
+    // 使用加载管理器
+    const loader = new THREE.GLTFLoader(loadingManager);
+
+    // 加载模型
+    loader.load(modelUrl, (gltf) => {
+        model = gltf.scene;
+        scene.add(model);
+
+        // 计算模型尺寸和位置
+        const bbox = new THREE.Box3().setFromObject(model);
+        const center = bbox.getCenter(new THREE.Vector3());
+        const size = bbox.getSize(new THREE.Vector3()).length();
+
+        // 自动调整相机位置
+        camera.position.copy(center);
+        camera.position.z += size * 1.5;
+        camera.position.y += size * 0.5;
+        camera.lookAt(center);
+
+        // 更新控制器目标和限制
+        controls.target.copy(center);
+        controls.update();
+
+        // 设置控制器范围（根据模型尺寸动态计算）
+        controls.minDistance = size * 0.5;   // 最小缩放距离
+        controls.maxDistance = size * 5;     // 最大缩放距离
+
+        // 添加模型边界框（调试用）
+        /*
+        const boxHelper = new THREE.BoxHelper(model, 0x00ff00);
+        scene.add(boxHelper);
+        */
+
+    }, undefined, (error) => {
+        console.error('模型加载失败:', error);
+        document.getElementById('loading').innerHTML =
+            `<div style="color: red; margin-bottom: 15px;">加载失败: ${error.message}</div>
+                 <button style="padding: 8px 15px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer;"
+                         onclick="location.reload()">重新加载</button>`;
+    });
+
+    // 添加轨道控制器（优化版）
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+
+    // ===== 关键优化设置 =====
+    // 1. 缩放优化
+    controls.enableZoom = true;
+    controls.zoomSpeed = 1.2;  // 更平滑的缩放
+
+    // 2. 旋转优化
+    controls.enableRotate = true;
+    controls.rotateSpeed = 0.8; // 稍慢的旋转速度
+
+    // 3. 平移优化
+    controls.enablePan = true;
+    controls.panSpeed = 0.8;    // 平移速度
+    controls.screenSpacePanning = true; // 更自然的平移
+
+    // 4. 阻尼效果（更平滑的惯性）
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+
+    // 5. 限制角度（防止模型颠倒）
+    controls.minPolarAngle = 0;    // 弧度（0度）
+    controls.maxPolarAngle = Math.PI; // 弧度（180度）
+
+    // 6. 双击重置视角
+    controls.addEventListener('dblclick', () => {
+        // 平滑重置到初始位置
+        gsap.to(camera.position, {
+            x: controls.target.x,
+            y: controls.target.y + modelSize * 0.5,
+            z: controls.target.z + modelSize * 1.5,
+            duration: 1,
+            ease: "power2.out",
+            onUpdate: () => {
+                camera.lookAt(controls.target);
+            }
+        });
+    });
+
+    let modelSize = 1; // 将在模型加载后更新
+
+    // 动画循环
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update(); // 仅在启用阻尼时需要
+        renderer.render(scene, camera);
+    }
+    animate();
+
+    // 响应窗口大小变化
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 添加键盘快捷键说明
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'h') {
+            const info = document.getElementById('controls-info');
+            info.style.display = info.style.display === 'none' ? 'block' : 'none';
+        }
+    });
+</script>
+
+<!-- 引入 GSAP 用于平滑动画 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.10.4/gsap.min.js"></script>
+</body>
+</html>

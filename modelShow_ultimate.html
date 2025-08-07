@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 模型展示 - 修复版</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            color: #e0e0e0;
+        }
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(30, 30, 40, 0.85);
+            padding: 30px 40px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 100;
+        }
+        #progress {
+            width: 300px;
+            height: 10px;
+            background: #333;
+            margin: 20px auto;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        #progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            transition: width 0.4s;
+        }
+        #controls-info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(20, 20, 30, 0.85);
+            color: #d0d0ff;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            z-index: 100;
+            max-width: 250px;
+            line-height: 1.6;
+        }
+        #error-panel {
+            display: none;
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(200, 50, 50, 0.9);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            z-index: 200;
+            text-align: center;
+        }
+        #reset-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+            font-size: 16px;
+        }
+        .hotkey {
+            display: inline-block;
+            background: rgba(60, 80, 140, 0.4);
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin: 0 3px;
+        }
+    </style>
+</head>
+<body>
+<div id="container">
+    <div id="loading">
+        <h2>3D 模型加载中</h2>
+        <div id="progress">
+            <div id="progress-bar"></div>
+        </div>
+        <p id="progress-text">0%</p>
+    </div>
+
+    <div id="controls-info">
+        <strong>操作指南:</strong><br>
+        • <span class="hotkey">左键</span> 拖拽 = 旋转视角<br>
+        • <span class="hotkey">右键</span> 拖拽 = 平移视角<br>
+        • <span class="hotkey">滚轮</span> = 自由缩放<br>
+        • <span class="hotkey">双击</span> = 重置视角<br>
+        • <span class="hotkey">H</span> = 显示/隐藏帮助
+    </div>
+
+    <div id="error-panel">
+        <h3>模型加载失败</h3>
+        <p id="error-message"></p>
+        <button id="reset-btn">重新加载</button>
+    </div>
+</div>
+
+<!-- Three.js 核心库 -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+
+<!-- GSAP 动画库 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.10.4/gsap.min.js"></script>
+
+<script>
+    // 修复后的代码 - 解决所有错误
+    let camera, scene, renderer, controls, model;
+    let modelCenter = new THREE.Vector3();
+    let modelSize = 1;
+
+    // 初始化函数
+    function init() {
+        // 初始化场景
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffffff);
+
+        // 初始化相机（极大的远近平面范围）
+        camera = new THREE.PerspectiveCamera(
+            60,
+            window.innerWidth / window.innerHeight,
+            0.001,  // 非常小的近平面
+            100000   // 非常大的远平面
+        );
+        camera.position.set(0, 2, 10);
+
+        // 初始化渲染器
+        renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: false,
+            powerPreference: "high-performance",
+            logarithmicDepthBuffer: true  // 启用对数深度缓冲解决远距离精度问题
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.shadowMap.enabled = true;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        // 添加光源系统
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(5, 10, 7);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+
+        // 添加地面网格（提供空间参考）
+        const gridHelper = new THREE.GridHelper(20, 20, 0x444466, 0x222244);
+        gridHelper.position.y = -1;
+        scene.add(gridHelper);
+
+        // 初始化轨道控制器（使用Three.js内置的）
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 0.8;
+        controls.panSpeed = 0.8;
+        controls.zoomSpeed = 1.5;
+
+        // 完全移除缩放限制
+        controls.minDistance = 0.001; // 几乎可以无限接近
+        controls.maxDistance = 100000; // 允许非常远的距离
+
+        // 双击重置视图
+        renderer.domElement.addEventListener('dblclick', (event) => {
+            if (!model) return;
+
+            // 平滑动画到初始位置
+            const targetPos = new THREE.Vector3(
+                modelCenter.x,
+                modelCenter.y,
+                modelCenter.z + modelSize * 2
+            );
+
+            gsap.to(camera.position, {
+                x: targetPos.x,
+                y: targetPos.y,
+                z: targetPos.z,
+                duration: 1.2,
+                ease: "power2.out",
+                onUpdate: () => {
+                    camera.lookAt(modelCenter);
+                    controls.target.copy(modelCenter);
+                    controls.update();
+                }
+            });
+        });
+
+        // 加载模型
+        loadModel();
+
+        // 动画循环
+        animate();
+
+        // 添加窗口大小变化监听
+        window.addEventListener('resize', onWindowResize);
+    }
+
+    // 加载模型函数
+    function loadModel() {
+        const modelUrl = "https://modelshow.oss-cn-hangzhou.aliyuncs.com/comprehensive1.glb";
+
+        // 添加加载管理器显示进度
+        const loadingManager = new THREE.LoadingManager();
+        loadingManager.onStart = () => {
+            document.getElementById('loading').style.display = 'block';
+        };
+
+        loadingManager.onProgress = (url, loaded, total) => {
+            const progress = Math.round((loaded / total) * 100);
+            document.getElementById('progress-bar').style.width = `${progress}%`;
+            document.getElementById('progress-text').textContent = `${progress}%`;
+        };
+
+        loadingManager.onLoad = () => {
+            document.getElementById('loading').style.display = 'none';
+        };
+
+        loadingManager.onError = (url) => {
+            showError(`加载资源失败: ${url}`);
+        };
+
+        // 使用加载管理器
+        const loader = new THREE.GLTFLoader(loadingManager);
+
+        // 加载模型
+        loader.load(modelUrl, (gltf) => {
+            model = gltf.scene;
+            scene.add(model);
+
+            // 计算模型尺寸和位置
+            const bbox = new THREE.Box3().setFromObject(model);
+            modelCenter = bbox.getCenter(new THREE.Vector3());
+            modelSize = bbox.getSize(new THREE.Vector3()).length();
+
+            // 自动调整相机位置
+            const initialDistance = modelSize * 2;
+            camera.position.copy(modelCenter);
+            camera.position.z += initialDistance;
+            camera.lookAt(modelCenter);
+
+            // 更新控制器目标
+            controls.target.copy(modelCenter);
+            controls.update();
+
+            // 添加模型边界框（调试用）
+            const boxHelper = new THREE.BoxHelper(model, 0x00ff00);
+            scene.add(boxHelper);
+
+        }, undefined, (error) => {
+            showError(`模型加载失败: ${error.message}`);
+        });
+    }
+
+    // 动画循环函数
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    // 窗口大小变化处理
+    function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // 显示错误函数
+    function showError(message) {
+        document.getElementById('error-message').textContent = message;
+        document.getElementById('error-panel').style.display = 'block';
+        document.getElementById('loading').style.display = 'none';
+    }
+
+    // 初始化操作指南显示/隐藏
+    function initControlsInfo() {
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'h' || e.key === 'H') {
+                const info = document.getElementById('controls-info');
+                info.style.display = info.style.display === 'none' ? 'block' : 'none';
+            }
+        });
+    }
+
+    // 重新加载按钮
+    document.getElementById('reset-btn').addEventListener('click', () => {
+        location.reload();
+    });
+
+    // 防止页面滚动（确保滚轮事件只用于缩放）
+    function preventScrollConflict() {
+        window.addEventListener('wheel', (e) => {
+            if (e.target === renderer.domElement) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    }
+
+    // 初始化应用
+    init();
+    initControlsInfo();
+    preventScrollConflict();
+</script>
+</body>
+</html>

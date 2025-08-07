@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>苏州公园3D游览</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a2a6c, #2c3e50);
+            color: #f0f0f0;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: relative;
+        }
+
+        .header {
+            background: rgba(10, 15, 30, 0.85);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            z-index: 100;
+            backdrop-filter: blur(5px);
+            border-bottom: 1px solid rgba(100, 150, 255, 0.3);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo h1 {
+            font-size: 1.8rem;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 700;
+        }
+
+        .logo i {
+            font-size: 1.8rem;
+            color: #4facfe;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+        }
+
+        .btn {
+            background: rgba(50, 100, 200, 0.3);
+            color: #e0f0ff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(100, 150, 255, 0.3);
+        }
+
+        .btn:hover {
+            background: rgba(70, 130, 220, 0.5);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 100, 255, 0.2);
+        }
+
+        .btn.active {
+            background: rgba(80, 150, 255, 0.7);
+            box-shadow: 0 0 15px rgba(80, 150, 255, 0.5);
+        }
+
+        .canvas-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 15, 30, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            backdrop-filter: blur(5px);
+        }
+
+        .progress-container {
+            width: 300px;
+            max-width: 80%;
+            background: rgba(30, 40, 70, 0.7);
+            border-radius: 10px;
+            padding: 25px;
+            text-align: center;
+        }
+
+        .progress-title {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #a0d0ff;
+        }
+
+        .progress-bar {
+            height: 12px;
+            background: rgba(30, 50, 80, 0.7);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            border-radius: 6px;
+            transition: width 0.4s ease;
+        }
+
+        .progress-text {
+            margin-top: 15px;
+            font-size: 1.1rem;
+        }
+
+        .measure-panel {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            background: rgba(10, 15, 30, 0.85);
+            padding: 20px;
+            border-radius: 15px;
+            width: 300px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(100, 150, 255, 0.3);
+            z-index: 90;
+        }
+
+        .panel-title {
+            font-size: 1.4rem;
+            margin-bottom: 20px;
+            color: #4facfe;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .panel-title i {
+            font-size: 1.6rem;
+        }
+
+        .measure-info {
+            background: rgba(20, 30, 60, 0.6);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .measure-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(100, 150, 255, 0.2);
+        }
+
+        .measure-item:last-child {
+            border-bottom: none;
+        }
+
+        .measure-label {
+            color: #a0d0ff;
+        }
+
+        .measure-value {
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+
+        .instructions {
+            background: rgba(20, 30, 60, 0.6);
+            border-radius: 10px;
+            padding: 15px;
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        .instructions h3 {
+            color: #4facfe;
+            margin-bottom: 10px;
+        }
+
+        .instructions ul {
+            padding-left: 20px;
+        }
+
+        .instructions li {
+            margin-bottom: 8px;
+        }
+
+        .point-marker {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #ff3366;
+            border-radius: 50%;
+            border: 2px solid white;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .distance-line {
+            position: absolute;
+            background: #ff3366;
+            height: 2px;
+            transform-origin: 0 0;
+            pointer-events: none;
+            z-index: 9;
+        }
+
+        .area-polygon {
+            position: absolute;
+            background: rgba(0, 200, 255, 0.2);
+            border: 2px solid #00c8ff;
+            pointer-events: none;
+            z-index: 8;
+        }
+
+        .distance-label, .area-label {
+            position: absolute;
+            background: rgba(20, 30, 50, 0.9);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 600;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            z-index: 11;
+            border: 1px solid rgba(100, 150, 255, 0.3);
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 12px 20px;
+            background: rgba(10, 15, 30, 0.7);
+            text-align: center;
+            font-size: 0.9rem;
+            color: #a0c0ff;
+            z-index: 80;
+            backdrop-filter: blur(5px);
+            border-top: 1px solid rgba(100, 150, 255, 0.2);
+        }
+    </style>
+</head>
+<body>
+<div id="container">
+    <div class="header">
+        <div class="logo">
+            <i class="fas fa-cube"></i>
+            <h1>苏州公园3D游览</h1>
+        </div>
+        <div class="controls">
+            <button id="distanceBtn" class="btn">
+                <i class="fas fa-ruler"></i> 距离测量
+            </button>
+            <button id="areaBtn" class="btn">
+                <i class="fas fa-draw-polygon"></i> 面积测量
+            </button>
+            <button id="clearBtn" class="btn">
+                <i class="fas fa-trash-alt"></i> 清除测量
+            </button>
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="canvas"></canvas>
+
+        <div class="loading-overlay" id="loadingOverlay">
+            <div class="progress-container">
+                <h2 class="progress-title">加载3D模型中...</h2>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <div class="progress-text" id="progressText">0%</div>
+            </div>
+        </div>
+
+        <div class="measure-panel">
+            <h2 class="panel-title"><i class="fas fa-chart-area"></i> 测量结果</h2>
+
+            <div class="measure-info">
+                <div class="measure-item">
+                    <span class="measure-label">测量模式：</span>
+                    <span class="measure-value" id="measureMode">无</span>
+                </div>
+                <div class="measure-item">
+                    <span class="measure-label">点数量：</span>
+                    <span class="measure-value" id="pointsCount">0</span>
+                </div>
+                <div class="measure-item">
+                    <span class="measure-label">距离：</span>
+                    <span class="measure-value" id="distanceValue">0.00 米</span>
+                </div>
+                <div class="measure-item">
+                    <span class="measure-label">面积：</span>
+                    <span class="measure-value" id="areaValue">0.00 平方米</span>
+                </div>
+            </div>
+
+            <div class="instructions">
+                <h3><i class="fas fa-info-circle"></i> 使用说明</h3>
+                <ul>
+                    <li><strong>距离测量</strong>：点击模型上的两点测量距离</li>
+                    <li><strong>面积测量</strong>：点击模型上的多个点形成多边形</li>
+                    <li>按 <kbd>ESC</kbd> 键取消当前测量</li>
+                    <li>双击测量点可删除该点</li>
+                    <li>右键拖动：平移视角</li>
+                    <li>左键拖动：旋转视角</li>
+                    <li>滚轮：缩放视图</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>苏州公园3D游览 | 基于Three.js实现 | 单位: 米</p>
+    </div>
+</div>
+
+<!-- Three.js 核心库 -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+    // 全局变量
+    let camera, scene, renderer, controls, model;
+    let raycaster, mouse;
+    let measurePoints = [];
+    let measureMode = null; // 'distance' 或 'area'
+    let isMeasuring = false;
+
+    // 存储标记元素的数组
+    let pointMarkers = [];
+    let distanceLines = [];
+    let distanceLabels = [];
+    let areaPolygons = [];
+    let areaLabels = [];
+
+    // DOM元素
+    const canvas = document.getElementById('canvas');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const distanceBtn = document.getElementById('distanceBtn');
+    const areaBtn = document.getElementById('areaBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const measureModeElement = document.getElementById('measureMode');
+    const pointsCountElement = document.getElementById('pointsCount');
+    const distanceValueElement = document.getElementById('distanceValue');
+    const areaValueElement = document.getElementById('areaValue');
+
+    // 初始化函数
+    function init() {
+        // 初始化场景
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffffff);
+
+        // 初始化相机
+        camera = new THREE.PerspectiveCamera(
+            60,
+            window.innerWidth / window.innerHeight,
+            0.001,
+            100000
+        );
+        camera.position.set(0, 5, 15);
+
+        // 初始化渲染器
+        renderer = new THREE.WebGLRenderer({
+            canvas: canvas,
+            antialias: true,
+            alpha: false,
+            powerPreference: "high-performance",
+            logarithmicDepthBuffer: true
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.shadowMap.enabled = true;
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        // 初始化轨道控制器
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 0.8;
+        controls.panSpeed = 0.8;
+        controls.zoomSpeed = 1.2;
+        controls.minDistance = 0.001;
+        controls.maxDistance = 100000;
+
+        // 添加光源
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(5, 10, 7);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+
+        // 添加地面网格
+        const gridHelper = new THREE.GridHelper(20, 20, 0x4a5568, 0x2d3748);
+        gridHelper.position.y = -1;
+        scene.add(gridHelper);
+
+        // 初始化光线投射器和鼠标位置
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        // 加载模型
+        loadModel();
+
+        // 添加事件监听器
+        setupEventListeners();
+
+        // 开始动画循环
+        animate();
+    }
+
+    // 加载模型
+    function loadModel() {
+        const modelUrl = "https://modelshow.oss-cn-hangzhou.aliyuncs.com/comprehensive2.glb";
+
+        // 添加加载管理器显示进度
+        const loadingManager = new THREE.LoadingManager();
+        loadingManager.onStart = () => {
+            loadingOverlay.style.display = 'flex';
+        };
+
+        loadingManager.onProgress = (url, loaded, total) => {
+            const progress = Math.round((loaded / total) * 100);
+            updateProgress(progress);
+        };
+
+        loadingManager.onLoad = () => {
+            loadingOverlay.style.display = 'none';
+        };
+
+        loadingManager.onError = (url) => {
+            showError(`加载资源失败: ${url}`);
+        };
+
+        // 使用加载管理器
+        const loader = new THREE.GLTFLoader(loadingManager);
+
+        // 加载模型
+        loader.load(modelUrl, (gltf) => {
+            model = gltf.scene;
+            scene.add(model);
+
+            // 计算模型尺寸和位置
+            const bbox = new THREE.Box3().setFromObject(model);
+            const center = bbox.getCenter(new THREE.Vector3());
+            const size = bbox.getSize(new THREE.Vector3()).length();
+
+            // 自动调整相机位置
+            camera.position.copy(center);
+            camera.position.z += size * 2;
+            camera.lookAt(center);
+
+            // 更新控制器目标
+            controls.target.copy(center);
+            controls.update();
+
+        }, undefined, (error) => {
+            showError(`模型加载失败: ${error.message}`);
+        });
+    }
+
+    // 更新加载进度
+    function updateProgress(value) {
+        progressFill.style.width = `${value}%`;
+        progressText.textContent = `${value}%`;
+    }
+
+    // 设置事件监听器
+    function setupEventListeners() {
+        // 按钮事件
+        distanceBtn.addEventListener('click', () => {
+            measureMode = 'distance';
+            isMeasuring = true;
+            clearMeasurements();
+            updateMeasureUI();
+            distanceBtn.classList.add('active');
+            areaBtn.classList.remove('active');
+        });
+
+        areaBtn.addEventListener('click', () => {
+            measureMode = 'area';
+            isMeasuring = true;
+            clearMeasurements();
+            updateMeasureUI();
+            areaBtn.classList.add('active');
+            distanceBtn.classList.remove('active');
+        });
+
+        clearBtn.addEventListener('click', () => {
+            measureMode = null;
+            isMeasuring = false;
+            clearMeasurements();
+            updateMeasureUI();
+            distanceBtn.classList.remove('active');
+            areaBtn.classList.remove('active');
+        });
+
+        // 鼠标点击事件
+        renderer.domElement.addEventListener('click', onMouseClick);
+
+        // 窗口大小调整
+        window.addEventListener('resize', onWindowResize);
+
+        // ESC键取消测量
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                clearMeasurements();
+                isMeasuring = false;
+                updateMeasureUI();
+            }
+        });
+    }
+
+    // 鼠标点击处理
+    function onMouseClick(event) {
+        if (!isMeasuring || !model) return;
+
+        // 计算鼠标在标准化设备坐标中的位置
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+        // 通过摄像机和鼠标位置更新射线
+        raycaster.setFromCamera(mouse, camera);
+
+        // 计算物体和射线的焦点
+        const intersects = raycaster.intersectObject(model, true);
+
+        if (intersects.length > 0) {
+            const point = intersects[0].point;
+            measurePoints.push(point);
+
+            // 添加标记点
+            addPointMarker(point, event.clientX, event.clientY);
+
+            // 更新测量结果
+            updateMeasurements();
+        }
+    }
+
+    // 添加标记点
+    function addPointMarker(point, screenX, screenY) {
+        const marker = document.createElement('div');
+        marker.className = 'point-marker';
+        marker.style.left = `${screenX}px`;
+        marker.style.top = `${screenY}px`;
+        marker.dataset.index = measurePoints.length - 1;
+        document.getElementById('container').appendChild(marker);
+        pointMarkers.push(marker);
+
+        // 双击删除点
+        marker.addEventListener('dblclick', function() {
+            const index = parseInt(this.dataset.index);
+            measurePoints.splice(index, 1);
+            clearMeasurements();
+            renderMeasurements();
+        });
+    }
+
+    // 更新测量结果
+    function updateMeasurements() {
+        clearMeasurements();
+        renderMeasurements();
+        updateMeasureUI();
+    }
+
+    // 渲染测量结果
+    function renderMeasurements() {
+        // 重新渲染所有点
+        measurePoints.forEach((point, index) => {
+            const screenPos = point.clone().project(camera);
+            const rect = renderer.domElement.getBoundingClientRect();
+            const x = (screenPos.x * 0.5 + 0.5) * rect.width + rect.left;
+            const y = -(screenPos.y * 0.5 - 0.5) * rect.height + rect.top;
+
+            const marker = document.createElement('div');
+            marker.className = 'point-marker';
+            marker.style.left = `${x}px`;
+            marker.style.top = `${y}px`;
+            marker.dataset.index = index;
+            document.getElementById('container').appendChild(marker);
+            pointMarkers.push(marker);
+
+            // 添加点编号
+            const label = document.createElement('div');
+            label.className = 'distance-label';
+            label.textContent = `P${index + 1}`;
+            label.style.left = `${x}px`;
+            label.style.top = `${y - 15}px`;
+            document.getElementById('container').appendChild(label);
+            distanceLabels.push(label);
+
+            // 双击删除点
+            marker.addEventListener('dblclick', function() {
+                const idx = parseInt(this.dataset.index);
+                measurePoints.splice(idx, 1);
+                clearMeasurements();
+                renderMeasurements();
+                updateMeasureUI();
+            });
+        });
+
+        // 渲染距离线
+        if (measureMode === 'distance' && measurePoints.length >= 2) {
+            const p1 = measurePoints[0];
+            const p2 = measurePoints[1];
+
+            const screenPos1 = p1.clone().project(camera);
+            const screenPos2 = p2.clone().project(camera);
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const x1 = (screenPos1.x * 0.5 + 0.5) * rect.width + rect.left;
+            const y1 = -(screenPos1.y * 0.5 - 0.5) * rect.height + rect.top;
+            const x2 = (screenPos2.x * 0.5 + 0.5) * rect.width + rect.left;
+            const y2 = -(screenPos2.y * 0.5 - 0.5) * rect.height + rect.top;
+
+            // 创建距离线
+            const distanceLine = document.createElement('div');
+            distanceLine.className = 'distance-line';
+            distanceLine.style.left = `${x1}px`;
+            distanceLine.style.top = `${y1}px`;
+
+            // 计算距离和角度
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+            distanceLine.style.width = `${distance}px`;
+            distanceLine.style.transform = `rotate(${angle}deg)`;
+            document.getElementById('container').appendChild(distanceLine);
+            distanceLines.push(distanceLine);
+
+            // 添加距离标签
+            const label = document.createElement('div');
+            label.className = 'distance-label';
+            label.textContent = `${calculateDistance(p1, p2).toFixed(2)} 米`;
+            label.style.left = `${(x1 + x2) / 2}px`;
+            label.style.top = `${(y1 + y2) / 2 - 10}px`;
+            document.getElementById('container').appendChild(label);
+            distanceLabels.push(label);
+        }
+
+        // 渲染面积多边形
+        if (measureMode === 'area' && measurePoints.length >= 3) {
+            const polygon = document.createElement('div');
+            polygon.className = 'area-polygon';
+
+            // 创建多边形路径
+            const points = measurePoints.map(p => {
+                const screenPos = p.clone().project(camera);
+                const rect = renderer.domElement.getBoundingClientRect();
+                const x = (screenPos.x * 0.5 + 0.5) * rect.width + rect.left;
+                const y = -(screenPos.y * 0.5 - 0.5) * rect.height + rect.top;
+                return `${x}px ${y}px`;
+            }).join(',');
+
+            polygon.style.clipPath = `polygon(${points})`;
+            document.getElementById('container').appendChild(polygon);
+            areaPolygons.push(polygon);
+
+            // 添加面积标签
+            const centroid = calculateCentroid(measurePoints);
+            const screenCentroid = centroid.clone().project(camera);
+            const rect = renderer.domElement.getBoundingClientRect();
+            const cx = (screenCentroid.x * 0.5 + 0.5) * rect.width + rect.left;
+            const cy = -(screenCentroid.y * 0.5 - 0.5) * rect.height + rect.top;
+
+            const label = document.createElement('div');
+            label.className = 'area-label';
+            label.textContent = `${calculateArea(measurePoints).toFixed(2)} 平方米`;
+            label.style.left = `${cx}px`;
+            label.style.top = `${cy}px`;
+            document.getElementById('container').appendChild(label);
+            areaLabels.push(label);
+        }
+    }
+
+    // 清除测量标记
+    function clearMeasurements() {
+        // 清除所有点标记
+        pointMarkers.forEach(marker => marker.remove());
+        pointMarkers = [];
+
+        // 清除所有距离线
+        distanceLines.forEach(line => line.remove());
+        distanceLines = [];
+
+        // 清除所有标签
+        distanceLabels.forEach(label => label.remove());
+        distanceLabels = [];
+
+        // 清除所有多边形
+        areaPolygons.forEach(poly => poly.remove());
+        areaPolygons = [];
+
+        // 清除所有面积标签
+        areaLabels.forEach(label => label.remove());
+        areaLabels = [];
+    }
+
+    // 更新测量UI
+    function updateMeasureUI() {
+        pointsCountElement.textContent = measurePoints.length;
+
+        if (measureMode === 'distance') {
+            measureModeElement.textContent = "距离测量";
+            distanceValueElement.textContent = measurePoints.length >= 2 ?
+                `${calculateDistance(measurePoints[0], measurePoints[1]).toFixed(2)} 米` : "0.00 米";
+            areaValueElement.textContent = "0.00 平方米";
+        }
+        else if (measureMode === 'area') {
+            measureModeElement.textContent = "面积测量";
+            distanceValueElement.textContent = "0.00 米";
+            areaValueElement.textContent = measurePoints.length >= 3 ?
+                `${calculateArea(measurePoints).toFixed(2)} 平方米` : "0.00 平方米";
+        }
+        else {
+            measureModeElement.textContent = "无";
+            distanceValueElement.textContent = "0.00 米";
+            areaValueElement.textContent = "0.00 平方米";
+        }
+    }
+
+    // 计算两点间距离
+    function calculateDistance(p1, p2) {
+        return p1.distanceTo(p2);
+    }
+
+    // 计算多边形面积（使用鞋带公式）
+    function calculateArea(points) {
+        if (points.length < 3) return 0;
+
+        let area = 0;
+        const n = points.length;
+
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            area += points[i].x * points[j].y;
+            area -= points[j].x * points[i].y;
+        }
+
+        return Math.abs(area) / 2;
+    }
+
+    // 计算多边形质心
+    function calculateCentroid(points) {
+        const centroid = new THREE.Vector3();
+        points.forEach(p => centroid.add(p));
+        centroid.divideScalar(points.length);
+        return centroid;
+    }
+
+    // 窗口大小变化处理
+    function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        // 更新测量标记位置
+        clearMeasurements();
+        renderMeasurements();
+    }
+
+    // 动画循环
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+
+        // 不再在动画循环中重新渲染测量标记
+        // 改为在鼠标点击时和窗口大小变化时更新
+    }
+
+    // 显示错误函数
+    function showError(message) {
+        const errorPanel = document.createElement('div');
+        errorPanel.id = 'error-panel';
+        errorPanel.style = `
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(200, 50, 50, 0.9);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 100;
+        `;
+
+        const errorMessage = document.createElement('div');
+        errorMessage.id = 'error-message';
+        errorMessage.textContent = message;
+        errorMessage.style = `
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+        `;
+
+        const reloadBtn = document.createElement('button');
+        reloadBtn.textContent = '重新加载';
+        reloadBtn.style = `
+            background: white;
+            color: #c83232;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        `;
+        reloadBtn.onclick = () => location.reload();
+
+        errorPanel.appendChild(errorMessage);
+        errorPanel.appendChild(reloadBtn);
+        document.getElementById('container').appendChild(errorPanel);
+        loadingOverlay.style.display = 'none';
+    }
+
+    // 初始化应用
+    init();
+</script>
+</body>
+</html>
